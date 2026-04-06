@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Customers - Tiffin Manager{% endblock %}
+{% block page_title %}Customers{% endblock %}
+
+{% block content %}
+<div class="customer-list">
+    {% for c in customers %}
+    {% set pending = c.total_tiffins * c.rate_per_tiffin - c.total_paid %}
+    <a href="/customers/{{ c.id }}" class="customer-card">
+        <div class="customer-avatar">{{ c.name[0] | upper }}</div>
+        <div class="customer-info">
+            <h3>{{ c.name }}</h3>
+            <p class="customer-meta">
+                {% if c.location %}<i class="fas fa-map-marker-alt"></i> {{ c.location }} &middot; {% endif %}
+                &#8377;{{ "%.0f"|format(c.rate_per_tiffin) }}/tiffin
+            </p>
+        </div>
+        <div class="customer-right">
+            <div class="cr-amount {% if pending > 0 %}text-danger{% elif pending == 0 %}text-muted{% else %}text-success{% endif %}">
+                {% if pending != 0 %}&#8377;{{ "%.0f"|format(pending|abs) }}{% else %}&mdash;{% endif %}
+            </div>
+            <div class="cr-label">{{ c.total_tiffins }} tiffins</div>
+        </div>
+    </a>
+    {% endfor %}
+
+    {% if not customers %}
+    <div class="empty-state">
+        <i class="fas fa-user-plus"></i>
+        <h3>No customers yet</h3>
+        <p>Tap the + button to add your first customer</p>
+    </div>
+    {% endif %}
+</div>
+
+<button class="btn btn-primary btn-fab" onclick="document.getElementById('addModal').classList.add('show')">
+    <i class="fas fa-plus"></i>
+</button>
+
+<div class="modal" id="addModal">
+    <div class="modal-overlay" onclick="this.parentElement.classList.remove('show')"></div>
+    <div class="modal-content">
+        <div class="modal-handle"></div>
+        <div class="modal-header">
+            <h3>New Customer</h3>
+            <button class="modal-close" onclick="this.closest('.modal').classList.remove('show')">&times;</button>
+        </div>
+        <form method="POST" action="{{ url_for('add_customer') }}">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Name</label>
+                    <input type="text" name="name" required placeholder="Customer name" class="form-control" autocomplete="off">
+                </div>
+                <div class="form-group">
+                    <label>Location</label>
+                    <input type="text" name="location" placeholder="Area or address" class="form-control">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Joining Date</label>
+                        <input type="date" name="joining_date" value="{{ today }}" class="form-control">
+                    </div>
+                    <div class="form-group">
+                        <label>Rate / Tiffin (&#8377;)</label>
+                        <input type="number" name="rate_per_tiffin" value="0" min="0" step="1" class="form-control" inputmode="numeric">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="this.closest('.modal').classList.remove('show')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Add Customer</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

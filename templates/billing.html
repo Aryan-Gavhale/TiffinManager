@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Invoice - {{ customer.name }}{% endblock %}
+
+{% block top_left %}
+<div class="top-bar-left">
+    <a href="{{ url_for('customer_detail', customer_id=customer.id, month=sel_month, year=sel_year) }}" class="back-btn"><i class="fas fa-arrow-left"></i></a>
+    <h1 class="page-title">Invoice</h1>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="bill-actions">
+    <button class="btn btn-success" onclick="captureAndShare()">
+        <i class="fab fa-whatsapp"></i> Share
+    </button>
+    <button class="btn btn-secondary" onclick="downloadBill()">
+        <i class="fas fa-download"></i> Save Image
+    </button>
+</div>
+
+<div class="bill-container" id="billCard">
+    <div class="bill-header">
+        <div class="bill-brand">
+            <i class="fas fa-utensils"></i>
+            <h2>Tiffin Service</h2>
+        </div>
+        <div class="bill-period">{{ month_name }}</div>
+    </div>
+
+    <div class="bill-customer">
+        <div class="bill-cust-row">
+            <span class="bill-label">Customer</span>
+            <span class="bill-value">{{ customer.name }}</span>
+        </div>
+        {% if customer.location %}
+        <div class="bill-cust-row">
+            <span class="bill-label">Location</span>
+            <span class="bill-value">{{ customer.location }}</span>
+        </div>
+        {% endif %}
+        <div class="bill-cust-row">
+            <span class="bill-label">Rate per tiffin</span>
+            <span class="bill-value">&#8377;{{ "%.0f"|format(customer.rate_per_tiffin) }}</span>
+        </div>
+    </div>
+
+    <div class="bill-table-wrap">
+        <table class="bill-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Day</th>
+                    <th class="text-center">Morning</th>
+                    <th class="text-center">Night</th>
+                    <th class="text-center">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for e in entries %}
+                <tr>
+                    <td>{{ e.entry_date[5:] }}</td>
+                    <td>{{ e.entry_date | dayname }}</td>
+                    <td class="text-center">{{ e.morning if e.morning > 0 else '&#8211;' }}</td>
+                    <td class="text-center">{{ e.night if e.night > 0 else '&#8211;' }}</td>
+                    <td class="text-center"><strong>{{ e.morning + e.night }}</strong></td>
+                </tr>
+                {% endfor %}
+                {% if not entries %}
+                <tr><td colspan="5" class="text-center text-muted">No entries this month</td></tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="bill-summary">
+        <div class="bill-sum-row">
+            <span>Morning</span>
+            <span>{{ total_morning }}</span>
+        </div>
+        <div class="bill-sum-row">
+            <span>Night</span>
+            <span>{{ total_night }}</span>
+        </div>
+        <div class="bill-sum-row bill-sum-highlight">
+            <span>Total Tiffins</span>
+            <span>{{ total_tiffins }}</span>
+        </div>
+        <div class="bill-sum-row">
+            <span>Rate</span>
+            <span>&#8377;{{ "%.0f"|format(customer.rate_per_tiffin) }}</span>
+        </div>
+        <div class="bill-sum-row bill-sum-total">
+            <span>Total Amount</span>
+            <span>&#8377;{{ "%.0f"|format(total_bill) }}</span>
+        </div>
+        {% if month_paid > 0 %}
+        <div class="bill-sum-row text-success">
+            <span>Paid</span>
+            <span>&#8377;{{ "%.0f"|format(month_paid) }}</span>
+        </div>
+        {% endif %}
+        {% if balance > 0 %}
+        <div class="bill-sum-row bill-sum-due">
+            <span>Balance Due</span>
+            <span>&#8377;{{ "%.0f"|format(balance) }}</span>
+        </div>
+        {% elif balance <= 0 %}
+        <div class="bill-sum-row text-success" style="font-weight:600;">
+            <span>Status</span>
+            <span>Fully Paid</span>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="bill-footer">
+        Generated {{ today }}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function captureAndShare() {
+    const el = document.getElementById('billCard');
+    html2canvas(el, {scale: 2, backgroundColor: '#ffffff', useCORS: true}).then(canvas => {
+        canvas.toBlob(blob => {
+            const file = new File([blob], 'tiffin-bill.png', {type: 'image/png'});
+            if (navigator.canShare && navigator.canShare({files: [file]})) {
+                navigator.share({
+                    files: [file],
+                    title: 'Tiffin Bill - {{ customer.name }}',
+                    text: 'Tiffin Bill for {{ month_name }}'
+                });
+            } else {
+                const text = encodeURIComponent(
+                    `*Tiffin Bill \u2014 {{ month_name }}*\n` +
+                    `Customer: {{ customer.name }}\n` +
+                    `Total Tiffins: {{ total_tiffins }} ({{ total_morning }}M + {{ total_night }}N)\n` +
+                    `Rate: \u20B9{{ "%.0f"|format(customer.rate_per_tiffin) }}/tiffin\n` +
+                    `*Total: \u20B9{{ "%.0f"|format(total_bill) }}*\n` +
+                    `Paid: \u20B9{{ "%.0f"|format(month_paid) }}\n` +
+                    `Balance: \u20B9{{ "%.0f"|format(balance) }}`
+                );
+                window.open(`https://wa.me/?text=${text}`, '_blank');
+                downloadBill();
+            }
+        });
+    });
+}
+
+function downloadBill() {
+    const el = document.getElementById('billCard');
+    html2canvas(el, {scale: 2, backgroundColor: '#ffffff', useCORS: true}).then(canvas => {
+        const link = document.createElement('a');
+        link.download = 'tiffin-bill-{{ customer.name }}-{{ month_name }}.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Tiffin Manager{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="section-title">Today</div>
+<div class="stats-grid">
+    <div class="stat-card stat-primary">
+        <span class="stat-value">{{ total_customers }}</span>
+        <span class="stat-label">Active Customers</span>
+    </div>
+    <div class="stat-card stat-success">
+        <span class="stat-value">{{ today_tiffins }}</span>
+        <span class="stat-label">Today &middot; {{ today_morning }}M / {{ today_night }}N</span>
+    </div>
+    <div class="stat-card stat-warning">
+        <span class="stat-value">&#8377;{{ "%.0f"|format(month_revenue) }}</span>
+        <span class="stat-label">This Month Revenue</span>
+    </div>
+    <div class="stat-card stat-danger">
+        <span class="stat-value">&#8377;{{ "%.0f"|format(month_pending) }}</span>
+        <span class="stat-label">Month Pending</span>
+    </div>
+</div>
+
+<div class="section-title">Overview</div>
+<div class="stats-grid">
+    <div class="stat-card stat-info">
+        <span class="stat-value">{{ month_tiffins }}</span>
+        <span class="stat-label">Month Tiffins</span>
+    </div>
+    <div class="stat-card stat-success">
+        <span class="stat-value">&#8377;{{ "%.0f"|format(month_collected) }}</span>
+        <span class="stat-label">Collected</span>
+    </div>
+    <div class="stat-card stat-primary">
+        <span class="stat-value">{{ total_tiffins_alltime }}</span>
+        <span class="stat-label">All Time Tiffins</span>
+    </div>
+    <div class="stat-card stat-warning">
+        <span class="stat-value">&#8377;{{ "%.0f"|format(total_pending_alltime) }}</span>
+        <span class="stat-label">Total Pending</span>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3>Revenue &middot; Last 6 Months</h3>
+    </div>
+    <div class="card-body">
+        <div class="chart-container" id="revenueChart"></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3>All Customers</h3>
+    </div>
+    <div class="dash-cust-list">
+        {% for c in customers_summary %}
+        {% set pending = c.total_tiffins * c.rate_per_tiffin - c.total_paid %}
+        <a href="/customers/{{ c.id }}" class="dash-cust-row">
+            <div class="customer-avatar" style="width:28px;height:28px;font-size:.7rem;border-radius:6px;">{{ c.name[0]|upper }}</div>
+            <span class="dcr-name">{{ c.name }}</span>
+            <span class="dcr-tiffins">{{ c.total_tiffins }}</span>
+            <span class="dcr-pending {% if pending > 0 %}text-danger{% elif pending == 0 %}text-muted{% else %}text-success{% endif %}">
+                {% if pending != 0 %}&#8377;{{ "%.0f"|format(pending|abs) }}{% if pending < 0 %} cr{% endif %}{% else %}&mdash;{% endif %}
+            </span>
+        </a>
+        {% endfor %}
+        {% if not customers_summary %}
+        <div class="empty-state">
+            <i class="fas fa-users"></i>
+            <h3>No customers yet</h3>
+            <p><a href="{{ url_for('customers_list') }}">Add your first customer</a></p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const data = {{ monthly_data | safe }};
+    const container = document.getElementById('revenueChart');
+    if (!data.length || data.every(d => d.revenue === 0)) {
+        container.innerHTML = '<p class="text-muted text-center" style="width:100%;padding:40px 0;">No revenue data yet</p>';
+        return;
+    }
+    const maxRev = Math.max(...data.map(d => d.revenue), 1);
+    let html = '<div class="bar-chart">';
+    data.forEach((d, i) => {
+        const pct = (d.revenue / maxRev) * 100;
+        html += `
+            <div class="bar-group">
+                <div class="bar-value">\u20B9${d.revenue > 0 ? d.revenue.toLocaleString('en-IN') : '0'}</div>
+                <div class="bar-wrapper">
+                    <div class="bar" style="height:${Math.max(pct, 2)}%; animation-delay:${i * 80}ms;"></div>
+                </div>
+                <div class="bar-label">${d.label.split(' ')[0]}</div>
+                <div class="bar-sub">${d.tiffins}</div>
+            </div>
+        `;
+    });
+    html += '</div>';
+    container.innerHTML = html;
+});
+</script>
+{% endblock %}

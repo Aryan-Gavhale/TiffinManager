@@ -1,0 +1,257 @@
+{% extends "base.html" %}
+{% block title %}{{ customer.name }} - Tiffin Manager{% endblock %}
+
+{% block top_left %}
+<div class="top-bar-left">
+    <a href="{{ url_for('customers_list') }}" class="back-btn"><i class="fas fa-arrow-left"></i></a>
+    <h1 class="page-title">{{ customer.name }}</h1>
+</div>
+{% endblock %}
+
+{% block top_actions %}
+<button class="btn btn-sm btn-ghost" onclick="document.getElementById('editModal').classList.add('show')">
+    <i class="fas fa-ellipsis-v"></i>
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="cust-profile">
+    <div class="cust-profile-avatar">{{ customer.name[0] | upper }}</div>
+    <div class="cust-profile-info">
+        <h2>{{ customer.name }}</h2>
+        <p>
+            {% if customer.location %}{{ customer.location }} &middot; {% endif %}
+            &#8377;{{ "%.0f"|format(customer.rate_per_tiffin) }} per tiffin
+        </p>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card stat-primary">
+        <span class="stat-value">{{ total_tiffins }}</span>
+        <span class="stat-label">Total Tiffins</span>
+    </div>
+    <div class="stat-card stat-warning">
+        <span class="stat-value">&#8377;{{ "%.0f"|format(total_bill) }}</span>
+        <span class="stat-label">Total Bill</span>
+    </div>
+    <div class="stat-card stat-success">
+        <span class="stat-value">&#8377;{{ "%.0f"|format(total_paid) }}</span>
+        <span class="stat-label">Paid</span>
+    </div>
+    <div class="stat-card stat-danger">
+        <span class="stat-value">&#8377;{{ "%.0f"|format(total_pending) }}</span>
+        <span class="stat-label">Pending</span>
+    </div>
+</div>
+
+<!-- Tiffin Calendar -->
+<div class="card">
+    <div class="card-header" style="flex-direction:column; align-items:stretch;">
+        <div class="month-nav">
+            <a href="?month={{ prev_month }}&year={{ prev_year }}" class="btn btn-sm btn-secondary btn-icon">
+                <i class="fas fa-chevron-left"></i>
+            </a>
+            <h3>{{ month_name }}</h3>
+            <a href="?month={{ next_month }}&year={{ next_year }}" class="btn btn-sm btn-secondary btn-icon">
+                <i class="fas fa-chevron-right"></i>
+            </a>
+        </div>
+        <div class="month-badges">
+            <span class="badge badge-primary" id="badgeTiffins">{{ month_tiffins }} tiffins</span>
+            <span class="badge badge-warning">Bill &#8377;<span id="monthBill">{{ "%.0f"|format(month_bill) }}</span></span>
+            <span class="badge badge-success">Paid &#8377;{{ "%.0f"|format(month_paid) }}</span>
+            <span class="badge badge-danger">Due &#8377;{{ "%.0f"|format(month_pending) }}</span>
+        </div>
+    </div>
+    <div class="card-body" style="padding:8px;">
+        <div class="tiffin-calendar">
+            {% for day in cal_days %}
+            <div class="cal-day {% if day.is_today %}cal-today{% endif %} {% if day.is_future %}cal-future{% endif %}" data-date="{{ day.date }}">
+                <div class="cal-day-left">
+                    <span class="cal-date">{{ day.day }}</span>
+                    <span class="cal-weekday">{{ day.weekday }}</span>
+                </div>
+                <div class="cal-shifts">
+                    <div class="shift-group morning {% if day.morning > 0 %}has-value{% endif %}" data-shift="morning" data-date="{{ day.date }}">
+                        <span class="shift-label"><i class="fas fa-sun"></i></span>
+                        <div class="shift-counter">
+                            <button type="button" class="cnt-btn cnt-minus" onclick="changeTiffin(this,-1)">&#8722;</button>
+                            <span class="cnt-val {% if day.morning > 0 %}has-count{% endif %}">{{ day.morning }}</span>
+                            <button type="button" class="cnt-btn cnt-plus" onclick="changeTiffin(this,1)">+</button>
+                        </div>
+                    </div>
+                    <div class="shift-group night {% if day.night > 0 %}has-value{% endif %}" data-shift="night" data-date="{{ day.date }}">
+                        <span class="shift-label"><i class="fas fa-moon"></i></span>
+                        <div class="shift-counter">
+                            <button type="button" class="cnt-btn cnt-minus" onclick="changeTiffin(this,-1)">&#8722;</button>
+                            <span class="cnt-val {% if day.night > 0 %}has-count{% endif %}">{{ day.night }}</span>
+                            <button type="button" class="cnt-btn cnt-plus" onclick="changeTiffin(this,1)">+</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="cal-day-total {% if day.morning + day.night > 0 %}has-total{% endif %}">{{ day.morning + day.night }}</div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="card">
+    <div class="card-header"><h3>Quick Fill</h3></div>
+    <div class="card-body">
+        <div class="quick-actions">
+            <button class="btn btn-outline btn-sm" onclick="bulkSet(1,0)"><i class="fas fa-sun"></i> All Morning</button>
+            <button class="btn btn-outline btn-sm" onclick="bulkSet(0,1)"><i class="fas fa-moon"></i> All Night</button>
+            <button class="btn btn-outline btn-sm" onclick="bulkSet(1,1)"><i class="fas fa-check-double"></i> Both</button>
+            <button class="btn btn-outline-danger btn-sm" onclick="clearAll()"><i class="fas fa-eraser"></i> Clear</button>
+        </div>
+    </div>
+</div>
+
+<!-- WhatsApp Bill -->
+<a href="{{ url_for('customer_bill', customer_id=customer.id, month=sel_month, year=sel_year) }}" class="btn btn-success btn-block mb-16">
+    <i class="fab fa-whatsapp"></i> Generate Bill & Share
+</a>
+
+<!-- Payment -->
+<div class="card">
+    <div class="card-header"><h3>Record Payment</h3></div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('add_payment', customer_id=customer.id) }}">
+            <div class="form-group">
+                <label>Amount (&#8377;)</label>
+                <input type="number" name="amount" required min="1" step="1" class="form-control"
+                       placeholder="Enter amount" value="{{ "%.0f"|format(month_pending) if month_pending > 0 else '' }}" inputmode="numeric">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Date</label>
+                    <input type="date" name="payment_date" value="{{ today }}" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label>Note</label>
+                    <input type="text" name="note" class="form-control" placeholder="UPI, Cash...">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">Record Payment</button>
+        </form>
+    </div>
+</div>
+
+<!-- Payment History -->
+{% if payments %}
+<div class="section-title mt-16">Payment History</div>
+<div class="card">
+    <div class="card-body" style="padding:8px 16px;">
+        <div class="payment-list">
+            {% for p in payments %}
+            <div class="payment-item">
+                <div class="pi-icon"><i class="fas fa-indian-rupee-sign"></i></div>
+                <div class="pi-info">
+                    <div class="pi-amount">&#8377;{{ "%.0f"|format(p.amount) }}</div>
+                    <div class="pi-date">{{ p.payment_date }}{% if p.note %} &middot; {{ p.note }}{% endif %}</div>
+                </div>
+                <form method="POST" action="{{ url_for('delete_payment', payment_id=p.id) }}"
+                      onsubmit="return confirm('Delete this payment?')">
+                    <button type="submit" class="btn btn-sm btn-ghost" style="color:var(--red); opacity:.6;">
+                        <i class="fas fa-trash-can" style="font-size:.7rem;"></i>
+                    </button>
+                </form>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Edit Modal -->
+<div class="modal" id="editModal">
+    <div class="modal-overlay" onclick="this.parentElement.classList.remove('show')"></div>
+    <div class="modal-content">
+        <div class="modal-handle"></div>
+        <div class="modal-header">
+            <h3>Edit Customer</h3>
+            <button class="modal-close" onclick="this.closest('.modal').classList.remove('show')">&times;</button>
+        </div>
+        <form method="POST" action="{{ url_for('update_customer', customer_id=customer.id) }}">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Name</label>
+                    <input type="text" name="name" value="{{ customer.name }}" required class="form-control">
+                </div>
+                <div class="form-group">
+                    <label>Location</label>
+                    <input type="text" name="location" value="{{ customer.location or '' }}" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label>Rate / Tiffin (&#8377;)</label>
+                    <input type="number" name="rate_per_tiffin" value="{{ customer.rate_per_tiffin }}" min="0" step="1" class="form-control" inputmode="numeric">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger" onclick="if(confirm('Remove this customer permanently?')){document.getElementById('deleteForm').submit();}">Delete</button>
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+        </form>
+        <form id="deleteForm" method="POST" action="{{ url_for('delete_customer', customer_id=customer.id) }}" style="display:none;"></form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CID = {{ customer.id }};
+const RATE = {{ customer.rate_per_tiffin }};
+
+function changeTiffin(btn, delta) {
+    const group = btn.closest('.shift-group');
+    const shift = group.dataset.shift;
+    const dt = group.dataset.date;
+    const valEl = group.querySelector('.cnt-val');
+    let current = parseInt(valEl.textContent) || 0;
+    let newVal = Math.max(0, current + delta);
+
+    valEl.textContent = newVal;
+    valEl.classList.toggle('has-count', newVal > 0);
+    group.classList.toggle('has-value', newVal > 0);
+
+    const dayEl = group.closest('.cal-day');
+    const allVals = dayEl.querySelectorAll('.cnt-val');
+    let dayTotal = 0;
+    allVals.forEach(v => dayTotal += parseInt(v.textContent) || 0);
+    const totalEl = dayEl.querySelector('.cal-day-total');
+    totalEl.textContent = dayTotal;
+    totalEl.classList.toggle('has-total', dayTotal > 0);
+
+    fetch('/api/tiffin/toggle', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({customer_id: CID, date: dt, shift: shift, value: newVal})
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.ok) {
+            document.getElementById('monthBill').textContent = data.month_bill.toLocaleString('en-IN');
+            document.getElementById('badgeTiffins').textContent = data.month_tiffins + ' tiffins';
+        }
+    });
+}
+
+function bulkSet(m, n) {
+    const days = document.querySelectorAll('.cal-day:not(.cal-future)');
+    const dates = Array.from(days).map(d => d.dataset.date);
+    fetch('/api/tiffin/bulk', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({customer_id: CID, dates: dates, morning: m, night: n})
+    }).then(r => r.json()).then(() => location.reload());
+}
+
+function clearAll() {
+    if (!confirm('Clear all entries for this month?')) return;
+    bulkSet(0, 0);
+}
+</script>
+{% endblock %}
